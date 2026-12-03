@@ -1,7 +1,7 @@
 """Regenera assets/keynote-dark.svg y assets/keynote-light.svg del README de perfil.
 
 Lee las contribuciones actuales desde la API GraphQL de GitHub y vuelve a dibujar el diseño
-(gato, nombre, contador de contribuciones, línea semanal y terminal) con esos datos.
+(calendario que escribe FAVODEV, nombre, contador de contribuciones, línea semanal y terminal) con esos datos.
 
 Uso:  GITHUB_TOKEN=... python scripts/build_profile.py <usuario> <carpeta_salida>
 En GitHub Actions el token lo entrega el propio workflow.
@@ -17,7 +17,7 @@ import sys
 import tempfile
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 USER, DEST = sys.argv[1], Path(sys.argv[2])
@@ -113,20 +113,62 @@ def write(name, body, w, h, fonts, css, title):
     print(f"{name}: {len(svg)//1024} KB")
 
 
-def cat_mark(cx, cy, s, ear="#ffffff", eye="#c9d1d9", anim=True, eyes_open_color="#f5c542"):
-    """Gato del avatar: orejas blancas, ojos cerrados, nariz. s = escala (1 = cabeza de ~140px)."""
-    def P(x, y):
-        return f"{cx + x*s:.2f} {cy + y*s:.2f}"
-    ears = (f'<path d="M{P(-58,-8)} C{P(-60,-40)} {P(-54,-64)} {P(-44,-84)} C{P(-36,-66)} {P(-30,-48)} {P(-26,-22)} '
-            f'C{P(-38,-26)} {P(-50,-20)} {P(-58,-8)}Z" fill="{ear}"/>'
-            f'<path d="M{P(58,-8)} C{P(60,-40)} {P(54,-64)} {P(44,-84)} C{P(36,-66)} {P(30,-48)} {P(26,-22)} '
-            f'C{P(38,-26)} {P(50,-20)} {P(58,-8)}Z" fill="{ear}"/>')
-    sw = max(1.1, 1.7 * s)
-    closed = (f'<g class="closed" fill="none" stroke="{eye}" stroke-width="{sw:.2f}" stroke-linecap="round">'
-              f'<path d="M{P(-56,38)} Q{P(-38,52)} {P(-20,38)}"/><path d="M{P(20,38)} Q{P(38,52)} {P(56,38)}"/>'
-              f'<path d="M{P(-56,38)} l{-4*s:.2f} {-3*s:.2f}"/><path d="M{P(56,38)} l{4*s:.2f} {-3*s:.2f}"/></g>')
-    nose = f'<path d="M{P(-5,56)} Q{P(0,53)} {P(5,56)} Q{P(3,62)} {P(0,63)} Q{P(-3,62)} {P(-5,56)}Z" fill="{ear}"/>'
-    return ears + closed + nose
+GLYPHS = {
+    "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+    "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "V": ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+    "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "D": ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+    "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+}
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+WORD = "FAVODEV"
+
+
+def calendar_hero(F, css, x, y, w, h, c, dark):
+    """Calendario con las contribuciones reales que cada pocos segundos se reordena en una ola y escribe WORD."""
+    bg = "#0d1117" if dark else "#ffffff"
+    pal = ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"] if dark else ["#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"]
+    mut = "#7d8590" if dark else "#59636e"
+    NC = 45  # semanas visibles: la palabra ocupa 41 columnas
+    wk = _cal["weeks"][-NC:]
+    counts = sorted(d["contributionCount"] for w_ in wk for d in w_["contributionDays"] if d["contributionCount"] > 0)
+    th = [counts[min(len(counts) - 1, int(q * len(counts)))] for q in (.25, .5, .75)] if counts else [1, 2, 3]
+    lvl = lambda n: 0 if n == 0 else 1 + sum(n > t for t in th)
+    on = set()
+    c0 = (NC - (len(WORD) * 6 - 1)) // 2
+    for k, ch in enumerate(WORD):
+        for r, row in enumerate(GLYPHS[ch]):
+            on.update((r, c0 + k * 6 + cc) for cc, bit in enumerate(row) if bit == "1")
+    pitch = (w - 44) / NC
+    cell = pitch - 1.8
+    gx, gy = x + 22, y + 70
+    T = 7  # ciclo: datos reales -> FAVODEV -> datos reales
+    for L in range(5):
+        for o in (0, 1):
+            css.append(f".w{L}{o}{{animation:w{L}{o} {T}s ease-in-out infinite both}}"
+                       f"@keyframes w{L}{o}{{0%,18%{{fill:{pal[L]}}}28%,70%{{fill:{pal[4] if o else pal[0]}}}80%,100%{{fill:{pal[L]}}}}}")
+    cells, labels, last = [], [], -9
+    for ci, week in enumerate(wk):
+        first = date.fromisoformat(week["contributionDays"][0]["date"])
+        if first.day <= 7 and ci - last >= 4 and ci <= NC - 3:
+            labels.append(f'<text x="{gx+ci*pitch:.1f}" y="{gy-7}" fill="{mut}" style="{fam("Geist Mono",400)};font-size:9.5px">{F.t(MONTHS[first.month-1],"Geist Mono",400)}</text>')
+            last = ci
+        for d in week["contributionDays"]:
+            r = (date.fromisoformat(d["date"]).weekday() + 1) % 7  # domingo arriba, como GitHub
+            L, o = lvl(d["contributionCount"]), int((r, ci) in on)
+            cells.append(f'<rect class="w{L}{o}" x="{gx+ci*pitch:.1f}" y="{gy+r*pitch:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="1.6" '
+                         f'fill="{pal[L]}" style="animation-delay:{ci*0.024+r*0.012:.2f}s"/>')
+    ly = gy + 7 * pitch + 16
+    lx = x + w - 22 - 5 * 11 - 30
+    legend = (f'<text x="{lx-6}" y="{ly:.1f}" text-anchor="end" fill="{mut}" style="{fam("Geist Mono",400)};font-size:9.5px">{F.t("Less","Geist Mono",400)}</text>'
+              + "".join(f'<rect x="{lx+i*11}" y="{ly-8:.1f}" width="8" height="8" rx="1.6" fill="{pal[i]}"/>' for i in range(5))
+              + f'<text x="{lx+5*11+3}" y="{ly:.1f}" fill="{mut}" style="{fam("Geist Mono",400)};font-size:9.5px">{F.t("More","Geist Mono",400)}</text>')
+    css.append(f".wcov{{animation:wcov 1s cubic-bezier(.6,0,.2,1) .1s both}}@keyframes wcov{{from{{transform:translateX(0)}}to{{transform:translateX({w}px)}}}}")
+    return (f'<defs><clipPath id="hc"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16"/></clipPath></defs>'
+            f'<rect x="{x+0.5}" y="{y+0.5}" width="{w-1}" height="{h-1}" rx="16" fill="{bg}" stroke="{c["line"]}"/>'
+            + "".join(labels) + f'<g clip-path="url(#hc)">{"".join(cells)}'
+            f'<rect class="wcov" x="{gx-4}" y="{gy-4}" width="{w}" height="{7*pitch+8:.0f}" fill="{bg}"/></g>' + legend)
 
 
 def mini_terminal(F, css, x, y, w, h, c):
@@ -242,23 +284,14 @@ def build_bento2(theme, stack=True):
     def box(x, y, w, h, fill):
         return f'<rect x="{x+0.5:.1f}" y="{y+0.5:.1f}" width="{w-1:.1f}" height="{h-1:.1f}" rx="16" fill="{fill}" stroke="{c["line"]}"/>'
 
-    # --- héroe: gato que despierta + nombre en una línea
+    # --- héroe: calendario que escribe FAVODEV + nombre en una línea
     x, y, w, h = 0, 0, LW, R1 + g + R2
-    parts.append('<defs><linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff" stop-opacity="0"/>'
-                 '<stop offset=".5" stop-color="#ffffff" stop-opacity=".08"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>'
-                 f'<clipPath id="hc"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16"/></clipPath></defs>')
-    parts.append(box(x, y, w, h, c["hero"]))
-    parts.append(f'<g clip-path="url(#hc)"><rect class="sheen" x="{x-260}" y="{y}" width="200" height="{h}" fill="url(#sheen)" transform="skewX(-18)"/></g>')
-    s, ccx, ccy = 0.62, x + 84, y + 112
-    parts.append(cat_mark(ccx, ccy, s, ear="#ffffff", eye="#bfc3c8"))
-    k_ = s / 0.52
-    for i in range(3):
-        parts.append(f'<text class="z z{i}" x="{ccx+(24+8*i)*k_:.1f}" y="{ccy+(-50-10*i)*k_:.1f}" fill="#9aa4af" '
-                     f'style="{fam("Geist Mono",400)};font-size:{(9+2*i)*k_:.1f}px">{F.t("z","Geist Mono",400)}</text>')
-    parts.append(f'<text x="{x+28}" y="{y+218}" fill="{c["heroink"]}" style="{fam("Geist",600)};font-size:40px;letter-spacing:-1px">{F.t("Fernando Vergara","Geist",600)}</text>')
-    parts.append(f'<text x="{x+29}" y="{y+250}" fill="#9aa4af" style="{fam("Geist",400)};font-size:15.5px">{F.t("Full-stack & mobile developer · DevOps","Geist",400)}</text>')
+    parts.append(calendar_hero(F, css, x, y, w, h, c, dark))
+    hink, hsub = ("#f0f3f6", "#9aa4af") if dark else ("#1f2328", "#59636e")
+    parts.append(f'<text x="{x+28}" y="{y+218}" fill="{hink}" style="{fam("Geist",600)};font-size:40px;letter-spacing:-1px">{F.t("Fernando Vergara","Geist",600)}</text>')
+    parts.append(f'<text x="{x+29}" y="{y+250}" fill="{hsub}" style="{fam("Geist",400)};font-size:15.5px">{F.t("Full-stack & mobile developer · DevOps","Geist",400)}</text>')
     parts.append(f'<circle cx="{x+34}" cy="{y+278}" r="4" fill="#3fb950" class="pulse"/>'
-                 f'<text x="{x+46}" y="{y+282}" fill="#8b949e" style="{fam("Geist Mono",400)};font-size:12.5px">{F.t("coding","Geist Mono",400)}'
+                 f'<text x="{x+46}" y="{y+282}" fill="{c["mut"]}" style="{fam("Geist Mono",400)};font-size:12.5px">{F.t("coding","Geist Mono",400)}'
                  + "".join(f'<tspan class="cd cd{i}">{F.t(".","Geist Mono",400)}</tspan>' for i in range(3)) + '</text>')
     # --- contribuciones (igual que v1, ajustada al nuevo ancho)
     x, y, w, h = LW + g, 0, RW, R1
@@ -271,7 +304,7 @@ def build_bento2(theme, stack=True):
             dx += 12
             continue
         d = int(ch)
-        col = "".join(f'<text x="{dx}" y="{y+60+k*50}" fill="{c["ink"]}" style="{fam("Geist",600)};font-size:44px">{F.t(str(k % 10),"Geist",600)}</text>' for k in range(11 + d))
+        col = "".join(f'<text x="{dx+13}" text-anchor="middle" y="{y+60+k*50}" fill="{c["ink"]}" style="{fam("Geist",600)};font-size:44px">{F.t(str(k % 10),"Geist",600)}</text>' for k in range(11 + d))
         parts.append(f'<g style="animation:r{di} 1.6s cubic-bezier(.2,.8,.2,1) {0.3+0.15*di:.2f}s both">{col}</g>')
         css.append(f"@keyframes r{di}{{from{{transform:translateY(0)}}to{{transform:translateY({-(10+d)*50}px)}}}}")
         dx += 26
@@ -310,12 +343,9 @@ def build_bento2(theme, stack=True):
                ".area{animation:af 1s ease 2.4s forwards}@keyframes af{to{opacity:.12}}"
                ".endp{animation:ep 2s ease-in-out 2.8s infinite;transform-box:fill-box;transform-origin:center}@keyframes ep{0%,100%{transform:scale(1)}50%{transform:scale(1.8);opacity:.5}}"
                ".pulse{animation:ep 2.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}"
-               ".sheen{animation:sh 7s ease-in-out 1s infinite}@keyframes sh{0%{transform:skewX(-18deg) translateX(0)}35%,100%{transform:skewX(-18deg) translateX(820px)}}"
-               ".cd0{animation:cd0 2s steps(1) infinite}.cd1{animation:cd1 2s steps(1) infinite}.cd2{animation:cd2 2s steps(1) infinite}@keyframes cd0{0%,14%{opacity:0}15%,85%{opacity:1}86%,100%{opacity:0}}@keyframes cd1{0%,34%{opacity:0}35%,85%{opacity:1}86%,100%{opacity:0}}@keyframes cd2{0%,54%{opacity:0}55%,85%{opacity:1}86%,100%{opacity:0}}"
-               + ".z{opacity:0;animation:zz 3.6s ease-in infinite}.z1{animation-delay:1.2s}.z2{animation-delay:2.4s}"
-               f"@keyframes zz{{0%{{opacity:0;transform:translate(0,0)}}20%{{opacity:.9}}100%{{opacity:0;transform:translate({8*k_:.1f}px,-{16*k_:.1f}px)}}}}")
+               ".cd0{animation:cd0 2s steps(1) infinite}.cd1{animation:cd1 2s steps(1) infinite}.cd2{animation:cd2 2s steps(1) infinite}@keyframes cd0{0%,14%{opacity:0}15%,85%{opacity:1}86%,100%{opacity:0}}@keyframes cd1{0%,34%{opacity:0}35%,85%{opacity:1}86%,100%{opacity:0}}@keyframes cd2{0%,54%{opacity:0}55%,85%{opacity:1}86%,100%{opacity:0}}")
     name = f"keynote2-{theme}{'' if stack else '-nostack'}.svg"
-    write(name, "".join(parts), W, H, F, "".join(css), "Fernando Vergara: gato que despierta, contribuciones, plataformas y stack")
+    write(name, "".join(parts), W, H, F, "".join(css), "Fernando Vergara: contribution calendar that spells favodev, contributions and terminal")
 
 if __name__ == "__main__":
     # se construyen ambas versiones en una carpeta temporal y solo al final se reemplazan
