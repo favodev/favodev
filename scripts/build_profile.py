@@ -143,11 +143,15 @@ def calendar_hero(F, css, x, y, w, h, c, dark):
     pitch = (w - 44) / NC
     cell = pitch - 1.8
     gx, gy = x + 22, y + 70
-    T = 7  # ciclo: datos reales -> FAVODEV -> datos reales
+    # ciclo: datos reales -> FAVODEV -> datos reales. Cada cuadro se queda HOLD s en cada estado;
+    # como la ola tarda ~0,5 s en cruzar, cada estado se ve completo ~1,5 s.
+    HOLD, MORPH = 2.0, 0.6
+    T = 2 * HOLD + 2 * MORPH
+    k1, k2, k3, k4 = (pct(t, T) for t in (HOLD / 2, HOLD / 2 + MORPH, HOLD * 1.5 + MORPH, HOLD * 1.5 + 2 * MORPH))
     for L in range(5):
         for o in (0, 1):
             css.append(f".w{L}{o}{{animation:w{L}{o} {T}s ease-in-out infinite both}}"
-                       f"@keyframes w{L}{o}{{0%,18%{{fill:{pal[L]}}}28%,70%{{fill:{pal[4] if o else pal[0]}}}80%,100%{{fill:{pal[L]}}}}}")
+                       f"@keyframes w{L}{o}{{0%,{k1}%{{fill:{pal[L]}}}{k2}%,{k3}%{{fill:{pal[4] if o else pal[0]}}}{k4}%,100%{{fill:{pal[L]}}}}}")
     cells, labels, last = [], [], -9
     for ci, week in enumerate(wk):
         first = date.fromisoformat(week["contributionDays"][0]["date"])
@@ -158,7 +162,7 @@ def calendar_hero(F, css, x, y, w, h, c, dark):
             r = (date.fromisoformat(d["date"]).weekday() + 1) % 7  # domingo arriba, como GitHub
             L, o = lvl(d["contributionCount"]), int((r, ci) in on)
             cells.append(f'<rect class="w{L}{o}" x="{gx+ci*pitch:.1f}" y="{gy+r*pitch:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="1.6" '
-                         f'fill="{pal[L]}" style="animation-delay:{ci*0.024+r*0.012:.2f}s"/>')
+                         f'fill="{pal[L]}" style="animation-delay:{ci*0.011+r*0.006:.3f}s"/>')
     ly = gy + 7 * pitch + 16
     lx = x + w - 22 - 5 * 11 - 30
     legend = (f'<text x="{lx-6}" y="{ly:.1f}" text-anchor="end" fill="{mut}" style="{fam("Geist Mono",400)};font-size:9.5px">{F.t("Less","Geist Mono",400)}</text>'
