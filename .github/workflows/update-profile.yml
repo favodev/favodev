@@ -1,6 +1,6 @@
 name: Update profile stats
 
-# Redibuja los SVG del README con las contribuciones actuales.
+# Redibuja los SVG del README con las contribuciones actuales y la sección de proyectos.
 # Corre todos los días a las 07:23 UTC y también se puede lanzar a mano desde la pestaña Actions.
 on:
   schedule:
@@ -21,19 +21,35 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # Pillow solo se usa para achicar los íconos de los proyectos
+      - name: Install Pillow
+        run: python -m pip install --disable-pip-version-check pillow==12.3.0
+
       - name: Regenerate SVGs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/build_profile.py "${{ github.repository_owner }}" assets
+        run: python scripts/build_profile.py "${{ github.repository_owner }}" assets
 
+      # Repos públicos con un topic showcase-<categoría>; reescribe la sección entre los marcadores del README
+      - name: Regenerate projects
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/build_projects.py "${{ github.repository_owner }}" assets README.md
+
+      # Corre aunque falle un paso anterior: cada script escribe solo al final, así que lo que cambió está completo
       - name: Commit if something changed
+        if: ${{ !cancelled() }}
         run: |
-          if git diff --quiet -- assets; then
+          if [ -z "$(git status --porcelain -- assets README.md)" ]; then
             echo "Sin cambios, no hay nada que subir."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets
+          git add assets README.md
           git commit -m "Update profile stats"
           git push

@@ -5,20 +5,20 @@ Lee las contribuciones actuales desde la API GraphQL de GitHub y vuelve a dibuja
 
 Uso:  GITHUB_TOKEN=... python scripts/build_profile.py <usuario> <carpeta_salida>
 En GitHub Actions el token lo entrega el propio workflow.
-Solo usa la librería estándar de Python. Las fuentes se incrustan como subset desde Google Fonts.
+Solo usa la librería estándar de Python. Las fuentes se incrustan como subset desde Google Fonts (svgkit.py).
 """
-import base64
 import json
 import math
 import os
-import re
 import shutil
 import sys
 import tempfile
-import urllib.parse
 import urllib.request
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from svgkit import Fonts, esc, fam  # noqa: E402
 
 USER, DEST = sys.argv[1], Path(sys.argv[2])
 
@@ -53,51 +53,7 @@ _created = datetime.fromisoformat(_user["createdAt"].replace("Z", "+00:00")).dat
 YEARS = (datetime.now(timezone.utc).date() - _created).days // 365
 UPTIME = f"up {YEARS} year{'' if YEARS == 1 else 's'} · load average: "
 
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-_font_cache = {}
 OUT = Path(tempfile.mkdtemp())
-
-
-def esc(s):
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
-
-
-def font_face(family, weight, text, alias):
-    """Descarga de Google Fonts solo los glifos de `text` y devuelve un @font-face base64."""
-    chars = "".join(sorted(set(text + " ")))
-    key = (family, weight, chars)
-    if key not in _font_cache:
-        q = urllib.parse.urlencode({"family": f"{family}:wght@{weight}", "text": chars})
-        req = urllib.request.Request(f"https://fonts.googleapis.com/css2?{q}", headers={"User-Agent": UA})
-        css = urllib.request.urlopen(req, timeout=30).read().decode()
-        url = re.search(r"url\((https://[^)]+)\)", css).group(1)
-        data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=30).read()
-        _font_cache[key] = base64.b64encode(data).decode()
-    return (f"@font-face{{font-family:'{alias}';font-weight:{weight};"
-            f"src:url(data:font/woff2;base64,{_font_cache[key]}) format('woff2');}}")
-
-
-class Fonts:
-    """Acumula el texto usado por cada fuente para pedir un subset exacto."""
-    def __init__(self):
-        self.used = {}
-
-    def t(self, s, fam, w):
-        self.used.setdefault((fam, w), []).append(s)
-        return esc(s)
-
-    def css(self):
-        out = []
-        for (fam, w), texts in self.used.items():
-            alias = fam.replace(" ", "") + str(w)
-            out.append(font_face(fam, w, "".join(texts), alias))
-        return "".join(out)
-
-
-def fam(f, w):
-    alias = f.replace(" ", "") + str(w)
-    fallback = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" if "Mono" in f else "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
-    return f"font-family:'{alias}',{fallback};font-weight:{w}"
 
 
 def pct(t, T):
