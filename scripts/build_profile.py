@@ -1,7 +1,7 @@
 """Regenera assets/keynote-dark.svg y assets/keynote-light.svg del README de perfil.
 
 Lee las contribuciones actuales desde la API GraphQL de GitHub y vuelve a dibujar el diseño
-(calendario que escribe FAVODEV, nombre, contador de contribuciones, línea semanal y terminal) con esos datos.
+(contador de contribuciones con su línea semanal, y la terminal) con esos datos.
 
 Uso:  GITHUB_TOKEN=... python scripts/build_profile.py <usuario> <carpeta_salida>
 En GitHub Actions el token lo entrega el propio workflow.
@@ -14,7 +14,7 @@ import shutil
 import sys
 import tempfile
 import urllib.request
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -67,68 +67,6 @@ def write(name, body, w, h, fonts, css, title):
            f'{body}</svg>')
     (OUT / name).write_text(svg, encoding="utf-8")
     print(f"{name}: {len(svg)//1024} KB")
-
-
-GLYPHS = {
-    "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
-    "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
-    "V": ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
-    "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
-    "D": ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
-    "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
-}
-MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-WORD = "FAVODEV"
-
-
-def calendar_hero(F, css, x, y, w, h, c, dark):
-    """Calendario con las contribuciones reales que cada pocos segundos se reordena en una ola y escribe WORD."""
-    bg = "#0d1117" if dark else "#ffffff"
-    pal = ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"] if dark else ["#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"]
-    mut = "#7d8590" if dark else "#59636e"
-    NC = 45  # semanas visibles: la palabra ocupa 41 columnas
-    wk = _cal["weeks"][-NC:]
-    counts = sorted(d["contributionCount"] for w_ in wk for d in w_["contributionDays"] if d["contributionCount"] > 0)
-    th = [counts[min(len(counts) - 1, int(q * len(counts)))] for q in (.25, .5, .75)] if counts else [1, 2, 3]
-    lvl = lambda n: 0 if n == 0 else 1 + sum(n > t for t in th)
-    on = set()
-    c0 = (NC - (len(WORD) * 6 - 1)) // 2
-    for k, ch in enumerate(WORD):
-        for r, row in enumerate(GLYPHS[ch]):
-            on.update((r, c0 + k * 6 + cc) for cc, bit in enumerate(row) if bit == "1")
-    pitch = (w - 44) / NC
-    cell = pitch - 1.8
-    gx, gy = x + 22, y + 70
-    # ciclo: datos reales -> FAVODEV -> datos reales. Cada cuadro se queda HOLD s en cada estado;
-    # como la ola tarda ~0,5 s en cruzar, cada estado se ve completo ~1,5 s.
-    HOLD, MORPH = 2.0, 0.6
-    T = 2 * HOLD + 2 * MORPH
-    k1, k2, k3, k4 = (pct(t, T) for t in (HOLD / 2, HOLD / 2 + MORPH, HOLD * 1.5 + MORPH, HOLD * 1.5 + 2 * MORPH))
-    for L in range(5):
-        for o in (0, 1):
-            css.append(f".w{L}{o}{{animation:w{L}{o} {T}s ease-in-out infinite both}}"
-                       f"@keyframes w{L}{o}{{0%,{k1}%{{fill:{pal[L]}}}{k2}%,{k3}%{{fill:{pal[4] if o else pal[0]}}}{k4}%,100%{{fill:{pal[L]}}}}}")
-    cells, labels, last = [], [], -9
-    for ci, week in enumerate(wk):
-        first = date.fromisoformat(week["contributionDays"][0]["date"])
-        if first.day <= 7 and ci - last >= 4 and ci <= NC - 3:
-            labels.append(f'<text x="{gx+ci*pitch:.1f}" y="{gy-7}" fill="{mut}" style="{fam("Geist Mono",400)};font-size:9.5px">{F.t(MONTHS[first.month-1],"Geist Mono",400)}</text>')
-            last = ci
-        for d in week["contributionDays"]:
-            r = (date.fromisoformat(d["date"]).weekday() + 1) % 7  # domingo arriba, como GitHub
-            L, o = lvl(d["contributionCount"]), int((r, ci) in on)
-            cells.append(f'<rect class="w{L}{o}" x="{gx+ci*pitch:.1f}" y="{gy+r*pitch:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="1.6" '
-                         f'fill="{pal[L]}" style="animation-delay:{ci*0.011+r*0.006:.3f}s"/>')
-    ly = gy + 7 * pitch + 16
-    lx = x + w - 22 - 5 * 11 - 30
-    legend = (f'<text x="{lx-6}" y="{ly:.1f}" text-anchor="end" fill="{mut}" style="{fam("Geist Mono",400)};font-size:9.5px">{F.t("Less","Geist Mono",400)}</text>'
-              + "".join(f'<rect x="{lx+i*11}" y="{ly-8:.1f}" width="8" height="8" rx="1.6" fill="{pal[i]}"/>' for i in range(5))
-              + f'<text x="{lx+5*11+3}" y="{ly:.1f}" fill="{mut}" style="{fam("Geist Mono",400)};font-size:9.5px">{F.t("More","Geist Mono",400)}</text>')
-    css.append(f".wcov{{animation:wcov 1s cubic-bezier(.6,0,.2,1) .1s both}}@keyframes wcov{{from{{transform:translateX(0)}}to{{transform:translateX({w}px)}}}}")
-    return (f'<defs><clipPath id="hc"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16"/></clipPath></defs>'
-            f'<rect x="{x+0.5}" y="{y+0.5}" width="{w-1}" height="{h-1}" rx="16" fill="{bg}" stroke="{c["line"]}"/>'
-            + "".join(labels) + f'<g clip-path="url(#hc)">{"".join(cells)}'
-            f'<rect class="wcov" x="{gx-4}" y="{gy-4}" width="{w}" height="{7*pitch+8:.0f}" fill="{bg}"/></g>' + legend)
 
 
 def mini_terminal(F, css, x, y, w, h, c):
@@ -234,27 +172,18 @@ def build_bento2(theme, stack=True):
     c = dict(tile="#11161d" if dark else "#f6f8fa", line="#262d36" if dark else "#d8dee4",
              ink="#e6edf3" if dark else "#1f2328", mut="#8b949e" if dark else "#59636e", acc="#f5c542" if dark else "#b07d00",
              hero="#000000" if dark else "#0d1117", heroink="#f0f3f6", chip="#1a2029" if dark else "#eaeef2")
-    W, g, LW = 840, 12, 450
-    RW = W - LW - g
-    R1, R2, R3 = 150, 150, 112
-    H = R1 + g + R2 + ((g + R3) if stack else 0)
+    W, g = 840, 12
+    CW = (W - g) // 2  # ancho de cada tarjeta
+    R, R3 = 210, 112
+    H = R + ((g + R3) if stack else 0)
     T = 12.0
     parts, css = [], []
 
     def box(x, y, w, h, fill):
         return f'<rect x="{x+0.5:.1f}" y="{y+0.5:.1f}" width="{w-1:.1f}" height="{h-1:.1f}" rx="16" fill="{fill}" stroke="{c["line"]}"/>'
 
-    # --- héroe: calendario que escribe FAVODEV + nombre en una línea
-    x, y, w, h = 0, 0, LW, R1 + g + R2
-    parts.append(calendar_hero(F, css, x, y, w, h, c, dark))
-    hink, hsub = ("#f0f3f6", "#9aa4af") if dark else ("#1f2328", "#59636e")
-    parts.append(f'<text x="{x+28}" y="{y+218}" fill="{hink}" style="{fam("Geist",600)};font-size:40px;letter-spacing:-1px">{F.t("Fernando Vergara","Geist",600)}</text>')
-    parts.append(f'<text x="{x+29}" y="{y+250}" fill="{hsub}" style="{fam("Geist",400)};font-size:15.5px">{F.t("Full-stack & mobile developer · DevOps","Geist",400)}</text>')
-    parts.append(f'<circle cx="{x+34}" cy="{y+278}" r="4" fill="#3fb950" class="pulse"/>'
-                 f'<text x="{x+46}" y="{y+282}" fill="{c["mut"]}" style="{fam("Geist Mono",400)};font-size:12.5px">{F.t("coding","Geist Mono",400)}'
-                 + "".join(f'<tspan class="cd cd{i}">{F.t(".","Geist Mono",400)}</tspan>' for i in range(3)) + '</text>')
-    # --- contribuciones (igual que v1, ajustada al nuevo ancho)
-    x, y, w, h = LW + g, 0, RW, R1
+    # --- contribuciones: contador arriba y la línea semanal a todo el ancho debajo
+    x, y, w, h = 0, 0, CW, R
     parts.append(box(x, y, w, h, c["tile"]))
     parts.append(f'<clipPath id="odo"><rect x="{x+20}" y="{y+22}" width="170" height="46"/></clipPath><g clip-path="url(#odo)">')
     dx, di = x + 22, 0
@@ -271,7 +200,7 @@ def build_bento2(theme, stack=True):
         di += 1
     parts.append('</g>')
     parts.append(f'<text x="{x+22}" y="{y+90}" fill="{c["mut"]}" style="{fam("Geist",400)};font-size:13.5px">{F.t("contributions / 12 months","Geist",400)}</text>')
-    sx0, sx1, sy0, sy1 = x + 204, x + w - 20, y + 28, y + h - 26
+    sx0, sx1, sy0, sy1 = x + 22, x + w - 22, y + 112, y + h - 30
     pts = [(sx0 + i * (sx1 - sx0) / (len(WEEKLY) - 1), sy1 - v / MAXW * (sy1 - sy0)) for i, v in enumerate(WEEKLY)]
     dpath = "M" + " L".join(f"{px:.1f} {py:.1f}" for px, py in pts)
     L = sum(math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
@@ -281,12 +210,12 @@ def build_bento2(theme, stack=True):
     parts.append(f'<circle cx="{ex:.1f}" cy="{ey:.1f}" r="3.2" fill="{c["acc"]}" class="endp"/>'
                  f'<text x="{sx0}" y="{y+h-10}" fill="{c["mut"]}" style="{fam("Geist Mono",400)};font-size:10px">{F.t(f"{len(WEEKLY)} weeks","Geist Mono",400)}</text>'
                  f'<text x="{sx1}" y="{y+h-10}" text-anchor="end" fill="{c["mut"]}" style="{fam("Geist Mono",400)};font-size:10px">{F.t(f"peak {MAXW}/wk","Geist Mono",400)}</text>')
-    # --- terminal mini (reemplaza "runs on")
-    x, y, w, h = LW + g, R1 + g, RW, R2
+    # --- terminal
+    x, y, w, h = CW + g, 0, W - CW - g, R
     parts.append(mini_terminal(F, css, x, y, w, h, c))
     # --- stack (opcional)
     if stack:
-        x, y, w, h = 0, R1 + g + R2 + g, W, R3
+        x, y, w, h = 0, R + g, W, R3
         parts.append(box(x, y, w, h, c["tile"]))
         parts.append(f'<text x="{x+22}" y="{y+30}" fill="{c["mut"]}" style="{fam("Geist",400)};font-size:13.5px">{F.t("stack","Geist",400)}</text>')
         seq = "  ·  ".join(STACK) + "  ·  "
@@ -302,10 +231,9 @@ def build_bento2(theme, stack=True):
     css.append(".spark{animation:draw 2.4s ease-out .5s forwards}@keyframes draw{to{stroke-dashoffset:0}}"
                ".area{animation:af 1s ease 2.4s forwards}@keyframes af{to{opacity:.12}}"
                ".endp{animation:ep 2s ease-in-out 2.8s infinite;transform-box:fill-box;transform-origin:center}@keyframes ep{0%,100%{transform:scale(1)}50%{transform:scale(1.8);opacity:.5}}"
-               ".pulse{animation:ep 2.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}"
-               ".cd0{animation:cd0 2s steps(1) infinite}.cd1{animation:cd1 2s steps(1) infinite}.cd2{animation:cd2 2s steps(1) infinite}@keyframes cd0{0%,14%{opacity:0}15%,85%{opacity:1}86%,100%{opacity:0}}@keyframes cd1{0%,34%{opacity:0}35%,85%{opacity:1}86%,100%{opacity:0}}@keyframes cd2{0%,54%{opacity:0}55%,85%{opacity:1}86%,100%{opacity:0}}")
+               )
     name = f"keynote2-{theme}{'' if stack else '-nostack'}.svg"
-    write(name, "".join(parts), W, H, F, "".join(css), "Fernando Vergara: contribution calendar that spells favodev, contributions and terminal")
+    write(name, "".join(parts), W, H, F, "".join(css), "Fernando Vergara: contributions in the last 12 months and terminal")
 
 if __name__ == "__main__":
     # se construyen ambas versiones en una carpeta temporal y solo al final se reemplazan
