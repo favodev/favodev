@@ -9,7 +9,7 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/favodev/favodev/main/assets/projects/head-projects-dark.svg"><img alt="Projects: 1" src="https://raw.githubusercontent.com/favodev/favodev/main/assets/projects/head-projects-light.svg" width="100%"></picture>
 
 <p>
-<a href="https://github.com/favodev/superkeep-mcp" title="SuperKeep: Give any AI superpowers over your Google Keep."><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/favodev/favodev/main/assets/projects/tile-superkeep-mcp-dark.svg"><img alt="SuperKeep" src="https://raw.githubusercontent.com/favodev/favodev/main/assets/projects/tile-superkeep-mcp-light.svg" width="100"></picture></a>
+<a href="https://github.com/favodev/superkeep-mcp" title="SuperKeep: Give any AI superpowers over your Google Keep."><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/favodev/favodev/main/assets/projects/tile-superkeep-mcp-dark.svg"><img alt="SuperKeep" src="https://raw.githubusercontent.com/favodev/favodev/main/assets/projects/tile-superkeep-mcp-light.svg" width="202"></picture></a>
 </p>
 
 <!-- projects:end -->

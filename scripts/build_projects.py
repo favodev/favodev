@@ -1,11 +1,12 @@
 """Arma la sección de proyectos del README de perfil.
 
 Muestra los repos públicos del usuario que tengan un topic showcase-<categoría>:
-  showcase-mcp, showcase-mobile, showcase-web, showcase-devops, showcase-experiment
-(cualquier otro sufijo, o solo "showcase", va a "More").
+  showcase-mcp, showcase-mobile, showcase-web, showcase-desktop, showcase-devops, showcase-experiment
+(cualquier otro sufijo, o solo "showcase", va a "More" y su tarjeta no lleva etiqueta).
 
+Cada proyecto es una tarjeta: ícono, etiqueta de categoría, nombre, versión y la descripción del repo.
 El diseño se adapta a cuántos haya:
-  1 a 15     -> todos los íconos a la vista bajo "Projects"
+  1 a 15     -> todas las tarjetas a la vista bajo "Projects"
   16 o más   -> carpetas por categoría; una categoría con menos de 3 proyectos va a "More"
 
 Uso:  GITHUB_TOKEN=... python scripts/build_projects.py <usuario> <carpeta assets> <README.md>
@@ -34,8 +35,11 @@ from svgkit import Fonts, esc, fam  # noqa: E402
 USER, ASSETS, README = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 SUBDIR = "projects"
 RAW = f"https://raw.githubusercontent.com/{USER}/{USER}/main/{ASSETS.name}/{SUBDIR}"
-CATS = {"mcp": "MCP servers", "mobile": "Mobile apps", "web": "Web & desktop", "devops": "DevOps & tools", "experiment": "Experiments"}
+# topic -> (carpeta, etiqueta de la tarjeta)
+TOPICS = {"mcp": ("MCP servers", "MCP"), "mobile": ("Mobile apps", "Mobile"), "web": ("Web & desktop", "Web"),
+          "desktop": ("Web & desktop", "Desktop"), "devops": ("DevOps & tools", "DevOps"), "experiment": ("Experiments", "Lab")}
 MORE = "More"
+FOLDERS = ["MCP servers", "Mobile apps", "Web & desktop", "DevOps & tools", "Experiments", MORE]
 FLAT_MAX, MIN_FOLDER = 15, 3
 ICON_PATHS = ["assets/icon.png", ".github/icon.png", "icon.png", "assets/logo.png", "logo.png"]
 START, END = "<!-- projects:start -->", "<!-- projects:end -->"
@@ -85,7 +89,7 @@ def showcased():
             topics = [t["topic"]["name"] for t in r["repositoryTopics"]["nodes"]]
             tags = [t for t in topics if t == "showcase" or t.startswith("showcase-")]
             if tags and not r["isArchived"] and r["name"] != USER:
-                r["cat"] = CATS.get(tags[0].removeprefix("showcase").lstrip("-"), MORE)
+                r["cat"], r["label"] = TOPICS.get(tags[0].removeprefix("showcase").lstrip("-"), (MORE, ""))
                 out.append(r)
         if not page["pageInfo"]["hasNextPage"]:
             return out
@@ -172,7 +176,7 @@ def load():
         rel = r["latestRelease"]
         lang = r["primaryLanguage"] or {}
         projects.append({
-            "repo": r["name"], "url": r["url"], "cat": r["cat"], "title": display_name(r["name"], readme),
+            "repo": r["name"], "url": r["url"], "cat": r["cat"], "label": r["label"], "title": display_name(r["name"], readme),
             "tag": re.split(r"(?<=[.!?])\s", (r["description"] or "").strip(), maxsplit=1)[0],
             "lang": lang.get("name") or "", "lang_color": lang.get("color") or "#8b949e",
             "release": rel["tagName"] if rel else None, "date": when(rel["publishedAt"] if rel else r["createdAt"]),
@@ -184,12 +188,29 @@ def load():
 
 # ------------------------------------------------------------------ dibujo
 def theme(dark):
-    return dict(page="#0d1117" if dark else "#ffffff", line="#262d36" if dark else "#d8dee4",
+    return dict(page="#0d1117" if dark else "#ffffff", tile="#11161d" if dark else "#f6f8fa", line="#262d36" if dark else "#d8dee4",
                 ink="#e6edf3" if dark else "#1f2328", mut="#8b949e" if dark else "#59636e", soft="#21262d" if dark else "#eaeef2")
 
 
 def clip(s, n):
     return s if len(s) <= n else s[:n - 1].rstrip() + "…"
+
+
+def wrap(text, n, lines=2):
+    """Corta el texto en líneas de hasta n caracteres; si sobra, la última termina en …."""
+    out, cur = [], ""
+    for w in text.split():
+        if not cur or len(cur) + 1 + len(w) <= n:
+            cur = f"{cur} {w}".strip()
+        else:
+            out.append(cur)
+            cur = w
+    if cur:
+        out.append(cur)
+    if len(out) > lines:
+        out = out[:lines]
+        out[-1] = clip(out[-1] + " …", n) if len(out[-1]) + 2 <= n else clip(out[-1] + "  ", n)
+    return out
 
 
 class Svg:
@@ -234,22 +255,30 @@ def is_new(p):
 
 
 def tile(p, i, dark, out):
+    """Tarjeta de proyecto: ícono, etiqueta de categoría, nombre, versión y dos líneas de descripción."""
     g, c = Svg(), theme(dark)
     F = g.F
-    W, H, s = 100, 112, 60
-    x, y = (W - s) / 2, 8
-    g.css += [SHEEN.replace("DX", str(int(s * 2.4))), PULSE]
-    o = [f'<ellipse cx="{W/2}" cy="{y+s+4}" rx="{s*0.36:.0f}" ry="4" fill="#000" fill-opacity="{.35 if dark else .12}"/>',
-         g.icon(p, "t", x, y, s, sheen=0.4 + i * 0.07)]
+    W, H = 202, 144  # 3 px libres arriba y abajo para separar las filas
+    g.css += [SHEEN.replace("DX", "110"), PULSE]
+    o = [f'<rect x=".5" y="3.5" width="{W-1}" height="{H-7}" rx="14" fill="{c["tile"]}" stroke="{c["line"]}"/>',
+         g.icon(p, "t", 16, 18, 44, sheen=0.4 + i * 0.08)]
     if is_new(p):
-        o.append(f'<circle class="nw" cx="{x+s-3}" cy="{y+3}" r="7" fill="{MINT}"/>'
-                 f'<circle cx="{x+s-3}" cy="{y+3}" r="7" fill="{MINT}" stroke="{c["page"]}" stroke-width="2.5"/>')
-    o.append(f'<text x="{W/2}" y="{y+s+22}" text-anchor="middle" fill="{c["ink"]}" style="{fam("Geist",600)};font-size:12px">{F.t(clip(p["title"], 14),"Geist",600)}</text>')
-    meta = clip(p["release"] or p["lang"] or "", 12)
+        o.append(f'<circle class="nw" cx="58" cy="20" r="6.5" fill="{MINT}"/>'
+                 f'<circle cx="58" cy="20" r="6.5" fill="{MINT}" stroke="{c["page"]}" stroke-width="2.5"/>')
+    if p["label"]:
+        fill, ink = ("#388bfd", "#58a6ff") if dark else ("#0969da", "#0969da")
+        lw = len(p["label"]) * 6.3 + 18
+        o.append(f'<rect x="{W-16-lw:.1f}" y="20" width="{lw:.1f}" height="21" rx="10.5" fill="{fill}" fill-opacity="{.16 if dark else .1}" '
+                 f'stroke="{fill}" stroke-opacity="{.45 if dark else .3}"/>'
+                 f'<text x="{W-16-lw/2:.1f}" y="34.5" text-anchor="middle" fill="{ink}" style="{fam("Geist Mono",400)};font-size:10.5px">{F.t(p["label"],"Geist Mono",400)}</text>')
+    o.append(f'<text x="16" y="88" fill="{c["ink"]}" style="{fam("Geist",600)};font-size:14.5px">{F.t(clip(p["title"], 17),"Geist",600)}</text>')
+    meta = clip(p["release"] or p["lang"] or "", 10)
     if meta:
-        mw = len(meta) * 5.9 + 12
-        o.append(f'<circle cx="{W/2 - mw/2 + 3}" cy="{y+s+34.5}" r="3" fill="{p["lang_color"]}"/>'
-                 f'<text x="{W/2 - mw/2 + 10}" y="{y+s+38}" fill="{c["mut"]}" style="{fam("Geist Mono",400)};font-size:9.5px">{F.t(meta,"Geist Mono",400)}</text>')
+        mw = len(meta) * 5.9 + 10
+        o.append(f'<circle cx="{W-16-mw+3:.1f}" cy="83.5" r="3" fill="{p["lang_color"]}"/>'
+                 f'<text x="{W-16-mw+10:.1f}" y="87" fill="{c["mut"]}" style="{fam("Geist Mono",400)};font-size:9.5px">{F.t(meta,"Geist Mono",400)}</text>')
+    for k, line in enumerate(wrap(p["tag"], 31)):
+        o.append(f'<text x="16" y="{108+k*15}" fill="{c["mut"]}" style="{fam("Geist",400)};font-size:11.5px">{F.t(line,"Geist",400)}</text>')
     g.save(out / f'tile-{p["repo"]}-{"dark" if dark else "light"}.svg', W, H, "".join(o), f'{p["title"]}: {p["tag"]}')
 
 
@@ -284,7 +313,7 @@ def pic(base, alt, width, extra=""):
 
 
 def dock(items):
-    return "<p>\n" + "\n".join(f'<a href="{p["url"]}" title="{esc(p["title"] + ": " + p["tag"] if p["tag"] else p["title"])}">{pic("tile-" + p["repo"], p["title"], 100)}</a>'
+    return "<p>\n" + "\n".join(f'<a href="{p["url"]}" title="{esc(p["title"] + ": " + p["tag"] if p["tag"] else p["title"])}">{pic("tile-" + p["repo"], p["title"], 202)}</a>'
                                for p in items) + "\n</p>"
 
 
@@ -308,7 +337,7 @@ def build(projects, out):
     for name, items in list(groups.items()):
         if name != MORE and len(items) < MIN_FOLDER:
             groups.setdefault(MORE, []).extend(groups.pop(name))
-    order = [n for n in list(CATS.values()) + [MORE] if n in groups]
+    order = [n for n in FOLDERS if n in groups]
     for name in order:
         items = sorted(groups[name], key=lambda p: p["date"], reverse=True)
         for dark in (True, False):

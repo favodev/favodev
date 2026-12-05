@@ -182,8 +182,8 @@ def build_bento2(theme, stack=True):
     def box(x, y, w, h, fill):
         return f'<rect x="{x+0.5:.1f}" y="{y+0.5:.1f}" width="{w-1:.1f}" height="{h-1:.1f}" rx="16" fill="{fill}" stroke="{c["line"]}"/>'
 
-    # --- contribuciones: contador arriba y la línea semanal a todo el ancho debajo
-    x, y, w, h = 0, 0, CW, R
+    # --- contribuciones (derecha): contador arriba y la línea semanal a todo el ancho debajo
+    x, y, w, h = CW + g, 0, W - CW - g, R
     parts.append(box(x, y, w, h, c["tile"]))
     parts.append(f'<clipPath id="odo"><rect x="{x+20}" y="{y+22}" width="170" height="46"/></clipPath><g clip-path="url(#odo)">')
     dx, di = x + 22, 0
@@ -210,8 +210,8 @@ def build_bento2(theme, stack=True):
     parts.append(f'<circle cx="{ex:.1f}" cy="{ey:.1f}" r="3.2" fill="{c["acc"]}" class="endp"/>'
                  f'<text x="{sx0}" y="{y+h-10}" fill="{c["mut"]}" style="{fam("Geist Mono",400)};font-size:10px">{F.t(f"{len(WEEKLY)} weeks","Geist Mono",400)}</text>'
                  f'<text x="{sx1}" y="{y+h-10}" text-anchor="end" fill="{c["mut"]}" style="{fam("Geist Mono",400)};font-size:10px">{F.t(f"peak {MAXW}/wk","Geist Mono",400)}</text>')
-    # --- terminal
-    x, y, w, h = CW + g, 0, W - CW - g, R
+    # --- terminal (izquierda)
+    x, y, w, h = 0, 0, CW, R
     parts.append(mini_terminal(F, css, x, y, w, h, c))
     # --- stack (opcional)
     if stack:
