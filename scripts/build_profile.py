@@ -1,7 +1,8 @@
 """Regenera assets/keynote-dark.svg y assets/keynote-light.svg del README de perfil.
 
 Lee las contribuciones actuales desde la API GraphQL de GitHub y vuelve a dibujar el diseño
-(contador de contribuciones con su línea semanal, y la terminal) con esos datos.
+(la terminal, y el contador de contribuciones con un gato 3D encima que le bota el último dígito) con esos datos.
+Los cuadros del gato ya vienen renderizados en scripts/cat/cat-{dark,light}.json; ver scripts/cat/render_cat.py.
 
 Uso:  GITHUB_TOKEN=... python scripts/build_profile.py <usuario> <carpeta_salida>
 En GitHub Actions el token lo entrega el propio workflow.
@@ -69,11 +70,15 @@ def write(name, body, w, h, fonts, css, title):
     print(f"{name}: {len(svg)//1024} KB")
 
 
+CAT = Path(__file__).resolve().parent / "cat"
+T = 9.0       # ciclo compartido por la terminal, el gato y el dígito
+HIT = 3.56    # momento del manotazo
+
+
 def mini_terminal(F, css, x, y, w, h, c):
-    T = 14.0
     bg = "#0b0f14"
     C = dict(g="#7ee787", cy="#56d4dd", w="#e6edf3", o="#c9d1d9", d="#6e7681", b="#79c0ff", y="#e3b341", ok="#3fb950")
-    fs, cw, lh = 11, 6.6, 15
+    fs, cw, lh = 11, 6.6, 14.2
     lx = x + 16
     top, bot = y + 30, y + h - 8
     padt = 7
@@ -91,23 +96,27 @@ def mini_terminal(F, css, x, y, w, h, c):
               kv("backend:", "java · go · python"), kv("systems:", "rust · tauri · c++"),
               kv("infra:", "docker · terraform · ci/cd"), kv("extra:", "ai development · linux"),
               ("blank", None), ("cmd", "uptime"),
-              ("out", [(UPTIME, C["o"]), (TOP3, C["y"])]), ("prompt", None)]
+              ("out", [(UPTIME, C["o"]), (TOP3, C["y"])]),
+              ("err", [("cat: contributions: digit knocked over", "#ff7b72")]), ("prompt", None)]
 
     # tiempos de aparición
-    t = 0.5
+    LEAD, KEY = 0.08, 0.034
+    t = 0.25
     times = []
     for kind, val in script:
         if kind == "cmd":
             times.append(t)
-            t += 0.3 + len(val) * 0.07 + 0.35
+            t += LEAD + len(val) * KEY + 0.1
         elif kind == "blank":
             times.append(None)
         elif kind == "row":
             times.append(t)
-            t += 0.38
+            t += 0.1
         else:
+            if kind == "err":  # el error aparece justo después del manotazo
+                t = max(t, HIT + 0.18)
             times.append(t)
-            t += 0.45
+            t += 0.16
     for i in range(len(times) - 1, -1, -1):
         if times[i] is None:
             times[i] = times[i + 1]
@@ -138,12 +147,12 @@ def mini_terminal(F, css, x, y, w, h, c):
                              f'<rect class="mblink" x="{sx:.1f}" y="{by-10:.1f}" width="{cw:.1f}" height="12" fill="{C["g"]}"/></g>')
                 continue
             n = len(val)
-            te = ti + 0.3 + n * 0.07
-            css.append(f"@keyframes mt{i}{{0%,{p(ti+0.3)}%{{transform:translateX(0)}}{p(te)}%,100%{{transform:translateX({n*cw:.1f}px)}}}}"
-                       f"@keyframes mc{i}{{0%,{max(p(ti)-0.01,0)}%{{opacity:0}}{p(ti)}%,{p(te+0.3)}%{{opacity:1}}{p(te+0.31)}%,100%{{opacity:0}}}}")
+            te = ti + LEAD + n * KEY
+            css.append(f"@keyframes mt{i}{{0%,{p(ti+LEAD)}%{{transform:translateX(0)}}{p(te)}%,100%{{transform:translateX({n*cw:.1f}px)}}}}"
+                       f"@keyframes mc{i}{{0%,{max(p(ti)-0.01,0)}%{{opacity:0}}{p(ti)}%,{p(te+0.1)}%{{opacity:1}}{p(te+0.11)}%,100%{{opacity:0}}}}")
             lines.append(f'<g style="{anim}"><text x="{lx}" y="{by:.1f}" xml:space="preserve" style="{st}">{pre}'
                          f'<tspan fill="{C["w"]}">{F.t(val,"Geist Mono",400)}</tspan></text>'
-                         f'<g style="animation:mt{i} {T}s infinite;animation-timing-function:steps({n},end)">'
+                         f'<g class="cover" style="animation:mt{i} {T}s infinite;animation-timing-function:steps({n},end)">'
                          f'<rect x="{sx-1:.1f}" y="{by-11:.1f}" width="{n*cw+10:.1f}" height="15" fill="{bg}"/>'
                          f'<rect x="{sx:.1f}" y="{by-10:.1f}" width="{cw:.1f}" height="12" fill="{C["g"]}" style="animation:mc{i} {T}s infinite"/></g></g>')
         else:
@@ -157,45 +166,81 @@ def mini_terminal(F, css, x, y, w, h, c):
     css.append(f"@keyframes mscroll{{{kf}}}.mscroll{{animation:mscroll {T}s ease-in-out infinite}}"
                ".mblink{animation:mbl 1.05s steps(1) infinite}@keyframes mbl{50%{opacity:0}}")
     out.append(f'<clipPath id="mclip"><rect x="{x+2}" y="{top}" width="{w-4}" height="{bot-top}"/></clipPath>'
-               f'<g clip-path="url(#mclip)"><g class="mscroll">{"".join(lines)}</g></g>'
-               f'<defs><linearGradient id="mfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{bg}"/>'
-               f'<stop offset="1" stop-color="{bg}" stop-opacity="0"/></linearGradient></defs>'
-               f'<rect class="mfadeR" x="{x+2}" y="{top}" width="{w-4}" height="12" fill="url(#mfade)"/>')
-    ft = shift_pts[1][0] if len(shift_pts) > 1 else T
-    css.append(f"@keyframes mfd{{0%,{p(ft)}%{{opacity:0}}{p(ft+0.28)}%,97.9%{{opacity:1}}98%,100%{{opacity:0}}}}.mfadeR{{animation:mfd {T}s infinite}}")
+               f'<g clip-path="url(#mclip)"><g class="mscroll">{"".join(lines)}</g></g>')
+    if len(shift_pts) > 1:  # hubo desplazamiento: difumina el borde de arriba
+        ft = shift_pts[1][0]
+        out.append(f'<defs><linearGradient id="mfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{bg}"/>'
+                   f'<stop offset="1" stop-color="{bg}" stop-opacity="0"/></linearGradient></defs>'
+                   f'<rect class="mfadeR" x="{x+2}" y="{top}" width="{w-4}" height="12" fill="url(#mfade)"/>')
+        css.append(f"@keyframes mfd{{0%,{p(ft)}%{{opacity:0}}{p(ft+0.28)}%,97.9%{{opacity:1}}98%,100%{{opacity:0}}}}.mfadeR{{animation:mfd {T}s infinite}}")
     return "".join(out)
 
 
-def build_bento2(theme, stack=True):
+def fall(x_max, floor):
+    """Trayectoria del dígito: dos toques de la pata, el golpe, gravedad y rebotes. Devuelve (t, dx, dy, giro, escala)."""
+    pts = [(2.80, 0, 0, 0, 1), (2.84, 3, 0, 5, 1), (2.94, 0, 0, -2, 1), (3.03, 4, 0, 8, 1), (3.16, 0, 0, 0, 1), (HIT - 0.01, 0, 0, 0, 1)]
+    t, x, y, r, vx, vy, w, dt = HIT, 6.0, 0.0, 12.0, 265.0, -190.0, 420.0, 1 / 60
+    while x < x_max:
+        pts.append((t, x, y, r, 1 + 0.22 * min(1, (t - HIT) / 0.3)))
+        t, vy = t + dt, vy + 1500 * dt
+        x, y, r = x + vx * dt, y + vy * dt, r + w * dt
+        if y > floor and vy > 0:
+            y, vy, vx, w = floor, -0.55 * vy, 0.9 * vx, 0.75 * w
+    return pts, t
+
+
+def cat_layer(css, theme, cx, top):
+    """El gato: cada cuadro es una imagen que se enciende en su momento del ciclo. cx = centro de la cabeza, top = borde de la tarjeta."""
+    d = json.loads((CAT / f"cat-{theme}.json").read_text())
+    assert d["loop"] == T
+    (w, h), (ox, oy) = d["size"], d["origin"]
+    q = lambda t: f"{t / T * 100:.3f}%"
+    out = []
+    for i, (t0, dur, img) in enumerate(d["frames"]):
+        t1 = t0 + dur
+        kf = f"{q(t0)}{{visibility:visible}}"
+        if t1 > T + 1e-6:
+            kf = f"0%{{visibility:visible}}{q(t1 - T)}{{visibility:hidden}}" + kf
+        else:
+            kf = ("" if t0 < 1e-6 else "0%{visibility:hidden}") + kf + f"{q(t1)}{{visibility:hidden}}"
+        css.append(f"@keyframes c{i}{{{kf}}}")
+        out.append(f'<image href="data:image/webp;base64,{img}" x="{cx+ox:.1f}" y="{top+1+oy:.1f}" width="{w}" height="{h}" '
+                   f'{"class=" + chr(34) + "c0" + chr(34) + " " if i == 0 else ""}style="visibility:hidden;animation:c{i} {T}s step-end infinite"/>')
+    return "<g>" + "".join(out) + "</g>"
+
+
+def build_keynote(theme):
     F = Fonts()
     dark = theme == "dark"
     c = dict(tile="#11161d" if dark else "#f6f8fa", line="#262d36" if dark else "#d8dee4",
-             ink="#e6edf3" if dark else "#1f2328", mut="#8b949e" if dark else "#59636e", acc="#f5c542" if dark else "#b07d00",
-             hero="#000000" if dark else "#0d1117", heroink="#f0f3f6", chip="#1a2029" if dark else "#eaeef2")
-    W, g = 840, 12
-    CW = (W - g) // 2  # ancho de cada tarjeta
-    R, R3 = 210, 112
-    H = R + ((g + R3) if stack else 0)
-    T = 12.0
+             ink="#e6edf3" if dark else "#1f2328", mut="#8b949e" if dark else "#59636e", acc="#f5c542" if dark else "#b07d00")
+    W, H, g = 840, 330, 12
+    CW, R = (W - g) // 2, 210  # ancho de cada tarjeta; alto de la de contribuciones (el gato ocupa el resto)
     parts, css = [], []
+    q = lambda t: f"{t / T * 100:.3f}%"
 
-    def box(x, y, w, h, fill):
-        return f'<rect x="{x+0.5:.1f}" y="{y+0.5:.1f}" width="{w-1:.1f}" height="{h-1:.1f}" rx="16" fill="{fill}" stroke="{c["line"]}"/>'
+    # --- terminal (izquierda, a todo el alto)
+    parts.append(mini_terminal(F, css, 0, 0, CW, H, c))
 
-    # --- contribuciones (derecha): contador arriba y la línea semanal a todo el ancho debajo
-    x, y, w, h = CW + g, 0, W - CW - g, R
-    parts.append(box(x, y, w, h, c["tile"]))
-    parts.append(f'<clipPath id="odo"><rect x="{x+20}" y="{y+22}" width="170" height="46"/></clipPath><g clip-path="url(#odo)">')
-    dx, di = x + 22, 0
-    for ch in f"{TOTAL:,}":
+    # --- contribuciones (derecha, abajo): contador y la línea semanal a todo el ancho
+    x, y, w, h = CW + g, H - R, CW, R
+    parts.append(f'<rect x="{x+0.5:.1f}" y="{y+0.5:.1f}" width="{w-1:.1f}" height="{h-1:.1f}" rx="16" fill="{c["tile"]}" stroke="{c["line"]}"/>')
+    parts.append(f'<clipPath id="odo"><rect x="{x+20}" y="{y+22}" width="190" height="46"/></clipPath><g clip-path="url(#odo)">')
+    big = f'{fam("Geist",600)};font-size:44px'
+    dx, di, digits = x + 22, 0, f"{TOTAL:,}"
+    for n, ch in enumerate(digits):
         if ch == ",":
-            parts.append(f'<text x="{dx}" y="{y+60}" fill="{c["ink"]}" style="{fam("Geist",600)};font-size:44px">{F.t(",","Geist",600)}</text>')
+            parts.append(f'<text x="{dx}" y="{y+60}" fill="{c["ink"]}" style="{big}">{F.t(",","Geist",600)}</text>')
             dx += 12
             continue
         d = int(ch)
-        col = "".join(f'<text x="{dx+13}" text-anchor="middle" y="{y+60+k*50}" fill="{c["ink"]}" style="{fam("Geist",600)};font-size:44px">{F.t(str(k % 10),"Geist",600)}</text>' for k in range(11 + d))
-        parts.append(f'<g style="animation:r{di} 1.6s cubic-bezier(.2,.8,.2,1) {0.3+0.15*di:.2f}s both">{col}</g>')
-        css.append(f"@keyframes r{di}{{from{{transform:translateY(0)}}to{{transform:translateY({-(10+d)*50}px)}}}}")
+        col = "".join(f'<text x="{dx+13}" text-anchor="middle" y="{y+60+k*50}" fill="{c["ink"]}" style="{big}">{F.t(str(k % 10),"Geist",600)}</text>' for k in range(11 + d))
+        roll = f'<g style="transform:translateY({-(10+d)*50}px);animation:r{di} 1.3s cubic-bezier(.2,.8,.2,1) {0.15+0.12*di:.2f}s backwards">{col}</g>'
+        css.append(f"@keyframes r{di}{{from{{transform:translateY(0)}}}}")
+        if n == len(digits) - 1:
+            lx, last = dx + 13, ch
+            roll = f'<g class="keep">{roll}</g>'
+        parts.append(roll)
         dx += 26
         di += 1
     parts.append('</g>')
@@ -204,42 +249,55 @@ def build_bento2(theme, stack=True):
     pts = [(sx0 + i * (sx1 - sx0) / (len(WEEKLY) - 1), sy1 - v / MAXW * (sy1 - sy0)) for i, v in enumerate(WEEKLY)]
     dpath = "M" + " L".join(f"{px:.1f} {py:.1f}" for px, py in pts)
     L = sum(math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
-    parts.append(f'<path d="{dpath} L{sx1:.1f} {sy1} L{sx0:.1f} {sy1}Z" fill="{c["acc"]}" class="area" opacity="0"/>'
-                 f'<path d="{dpath}" fill="none" stroke="{c["acc"]}" stroke-width="1.8" stroke-linejoin="round" class="spark" style="stroke-dasharray:{L:.0f};stroke-dashoffset:{L:.0f}"/>')
+    parts.append(f'<path d="{dpath} L{sx1:.1f} {sy1} L{sx0:.1f} {sy1}Z" fill="{c["acc"]}" class="area" opacity=".12"/>'
+                 f'<path d="{dpath}" fill="none" stroke="{c["acc"]}" stroke-width="1.8" stroke-linejoin="round" class="spark" style="stroke-dasharray:{L:.0f}"/>')
+    css.append(f"@keyframes draw{{from{{stroke-dashoffset:{L:.0f}}}}}")
     ex, ey = pts[-1]
     parts.append(f'<circle cx="{ex:.1f}" cy="{ey:.1f}" r="3.2" fill="{c["acc"]}" class="endp"/>'
                  f'<text x="{sx0}" y="{y+h-10}" fill="{c["mut"]}" style="{fam("Geist Mono",400)};font-size:10px">{F.t(f"{len(WEEKLY)} weeks","Geist Mono",400)}</text>'
                  f'<text x="{sx1}" y="{y+h-10}" text-anchor="end" fill="{c["mut"]}" style="{fam("Geist Mono",400)};font-size:10px">{F.t(f"peak {MAXW}/wk","Geist Mono",400)}</text>')
-    # --- terminal (izquierda)
-    x, y, w, h = 0, 0, CW, R
-    parts.append(mini_terminal(F, css, x, y, w, h, c))
-    # --- stack (opcional)
-    if stack:
-        x, y, w, h = 0, R + g, W, R3
-        parts.append(box(x, y, w, h, c["tile"]))
-        parts.append(f'<text x="{x+22}" y="{y+30}" fill="{c["mut"]}" style="{fam("Geist",400)};font-size:13.5px">{F.t("stack","Geist",400)}</text>')
-        seq = "  ·  ".join(STACK) + "  ·  "
-        fs = 22
-        seg_w = len(seq) * fs * 0.6
-        parts.append(f'<clipPath id="mq"><rect x="{x+1}" y="{y+40}" width="{w-2}" height="{h-46}"/></clipPath>'
-                     f'<g clip-path="url(#mq)"><g style="animation:mq 38s linear infinite">'
-                     f'<text x="{x+22}" y="{y+80}" fill="{c["ink"]}" xml:space="preserve" style="{fam("Geist Mono",400)};font-size:{fs}px;white-space:pre">{F.t(seq*2,"Geist Mono",400)}</text></g></g>'
-                     f'<defs><linearGradient id="fadeL" x1="0" x2="1"><stop offset="0" stop-color="{c["tile"]}"/><stop offset="1" stop-color="{c["tile"]}" stop-opacity="0"/></linearGradient>'
-                     f'<linearGradient id="fadeR" x1="1" x2="0"><stop offset="0" stop-color="{c["tile"]}"/><stop offset="1" stop-color="{c["tile"]}" stop-opacity="0"/></linearGradient></defs>'
-                     f'<rect x="{x+1}" y="{y+44}" width="60" height="{h-50}" fill="url(#fadeL)"/><rect x="{x+w-61}" y="{y+44}" width="60" height="{h-50}" fill="url(#fadeR)"/>')
-        css.append(f"@keyframes mq{{to{{transform:translateX({-seg_w:.0f}px)}}}}")
-    css.append(".spark{animation:draw 2.4s ease-out .5s forwards}@keyframes draw{to{stroke-dashoffset:0}}"
-               ".area{animation:af 1s ease 2.4s forwards}@keyframes af{to{opacity:.12}}"
-               ".endp{animation:ep 2s ease-in-out 2.8s infinite;transform-box:fill-box;transform-origin:center}@keyframes ep{0%,100%{transform:scale(1)}50%{transform:scale(1.8);opacity:.5}}"
-               )
-    name = f"keynote2-{theme}{'' if stack else '-nostack'}.svg"
-    write(name, "".join(parts), W, H, F, "".join(css), "Fernando Vergara: contributions in the last 12 months and terminal")
+
+    # --- el dígito que cae: detrás de la pata hasta el golpe, delante de todo después
+    path, end = fall(x + w - lx + 20, H - (y + 44) - 15)
+    kf, prev = f"0%,{q(2.79)}{{transform:translate(0,0);visibility:hidden}}", -1
+    for t, a, b, r, s in path:
+        if t - prev >= 0.03:
+            kf += f"{q(t)}{{visibility:visible;transform:translate({a:.1f}px,{b:.1f}px) rotate({r:.0f}deg) scale({s:.2f})}}"
+            prev = t
+    kf += f"{q(end)},100%{{visibility:hidden}}"
+    back = end + 0.35  # el dígito nuevo entra rodando
+    css.append(f"@keyframes fall{{{kf}}}.fall{{visibility:hidden;animation:fall {T}s linear infinite;transform-box:view-box;transform-origin:{lx}px {y+44}px}}"
+               f"@keyframes pre{{{q(HIT+.05)},100%{{opacity:0}}}}.pre{{animation:pre {T}s step-end infinite}}"
+               f"@keyframes post{{0%{{opacity:0}}{q(HIT+.05)},100%{{opacity:1}}}}.post{{opacity:0;animation:post {T}s step-end infinite}}"
+               f"@keyframes keep{{0%,{q(2.79)}{{transform:translateY(0);opacity:1}}{q(2.795)},{q(back)}{{transform:translateY(-52px);opacity:0}}"
+               f"{q(back+.01)}{{transform:translateY(-52px);opacity:1}}{q(back+.5)}{{transform:translateY(3px)}}{q(back+.65)},100%{{transform:translateY(0)}}}}"
+               f".keep{{animation:keep {T}s ease-out infinite}}")
+    dig = (f'<text class="fall" x="{lx}" text-anchor="middle" y="{y+60}" fill="{c["ink"]}" stroke="{c["tile"]}" stroke-width="3" '
+           f'style="{big};paint-order:stroke">{F.t(last,"Geist",600)}</text>')
+    hx = lx + 25  # centro de la cabeza
+    parts.append(f'<g class="pre">{dig}</g>' + cat_layer(css, theme, hx, y) + f'<g class="post">{dig}</g>')
+
+    # --- zzz mientras duerme, como en el avatar
+    zz = "#c9d1d9" if dark else "#59636e"
+    for i, (ox, sz) in enumerate([(12, 9), (20, 13), (30, 17)]):
+        css.append(f"@keyframes z{i}{{0%{{opacity:0;transform:translate(0,8px)}}30%{{opacity:.85}}75%,100%{{opacity:0;transform:translate(7px,-{10+i*3}px)}}}}")
+        parts.append(f'<g class="zz"><text x="{hx+ox}" y="{y-84-i*9}" fill="{zz}" style="{fam("Geist",400)};font-size:{sz}px;opacity:0;animation:z{i} 3s ease-out {i*.4:.1f}s infinite both">{F.t("z","Geist",400)}</text></g>')
+    css.append(f"@keyframes zz{{0%,{q(.85)}{{opacity:1}}{q(1.0)},{q(6.6)}{{opacity:0}}{q(6.9)},100%{{opacity:1}}}}.zz{{animation:zz {T}s linear infinite}}")
+
+    css.append(".spark{animation:draw 1.8s ease-out .3s backwards}"
+               ".area{animation:af 1s ease 1.8s backwards}@keyframes af{from{opacity:0}}"
+               ".endp{animation:ep 2s ease-in-out 2.2s infinite;transform-box:fill-box;transform-origin:center}@keyframes ep{0%,100%{transform:scale(1)}50%{transform:scale(1.8);opacity:.5}}"
+               # sin movimiento: gato dormido, número completo y la terminal ya escrita
+               "@media(prefers-reduced-motion:reduce){*{animation:none!important}.c0{visibility:visible!important}.cover,.mfadeR{display:none}}")
+    write(f"keynote-{theme}.svg", "".join(parts), W, H, F, "".join(css),
+          "Fernando Vergara: terminal, and contributions in the last 12 months with a cat that knocks the last digit over")
+
 
 if __name__ == "__main__":
     # se construyen ambas versiones en una carpeta temporal y solo al final se reemplazan
-    build_bento2("dark", False)
-    build_bento2("light", False)
+    build_keynote("dark")
+    build_keynote("light")
     DEST.mkdir(parents=True, exist_ok=True)
     for theme in ("dark", "light"):
-        shutil.move(str(OUT / f"keynote2-{theme}-nostack.svg"), str(DEST / f"keynote-{theme}.svg"))
+        shutil.move(str(OUT / f"keynote-{theme}.svg"), str(DEST / f"keynote-{theme}.svg"))
     print(f"total={TOTAL} peak={MAXW} top3={TOP3} years={YEARS} weeks={len(WEEKLY)}")

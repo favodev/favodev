@@ -348,6 +348,16 @@ def build(projects, out):
     return "\n\n".join(blocks)
 
 
+def versioned(text):
+    """Le pone a cada imagen propia del README una marca con su contenido (?v=...), para que el navegador no muestre una copia vieja."""
+    base = f"https://raw.githubusercontent.com/{USER}/{USER}/main/{ASSETS.name}/"
+
+    def mark(m):
+        f = ASSETS / m[1]
+        return f"{base}{m[1]}?v={hashlib.sha256(f.read_bytes()).hexdigest()[:8]}" if f.is_file() else base + m[1]
+    return re.sub(re.escape(base) + r"([\w./-]+)(?:\?v=\w+)?", mark, text)
+
+
 def main():
     projects = load()
     for p in projects:
@@ -366,7 +376,7 @@ def main():
         text = text[:text.index(START)] + new + text[text.index(END) + len(END):]
     else:
         text = text.rstrip("\n") + "\n\n" + new + "\n"
-    README.write_text(text, encoding="utf-8")
+    README.write_text(versioned(text), encoding="utf-8", newline="\n")
     print(f"{len(projects)} proyecto(s) en el README")
 
 
