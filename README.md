@@ -1,7 +1,7 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/favodev/favodev/main/assets/keynote-dark.svg?v=4d39cbb1">
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/favodev/favodev/main/assets/keynote-light.svg?v=7b5c2371">
-  <img alt="Fernando Vergara · Full-stack & mobile developer · DevOps" src="https://raw.githubusercontent.com/favodev/favodev/main/assets/keynote-dark.svg?v=4d39cbb1" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/favodev/favodev/main/assets/keynote-dark.svg?v=0b15a8c6">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/favodev/favodev/main/assets/keynote-light.svg?v=a2e90968">
+  <img alt="Fernando Vergara · Full-stack & mobile developer · DevOps" src="https://raw.githubusercontent.com/favodev/favodev/main/assets/keynote-dark.svg?v=0b15a8c6" width="100%">
 </picture>
 
 <!-- projects:start -->
